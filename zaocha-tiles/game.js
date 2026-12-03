@@ -313,6 +313,37 @@ var BTN_COL0 = { orange: ['#ffc43d', '#ff8a1a', '#c4540a'], blue: ['#5fd4ff', '#
 var BTN_COL = BTN_COL0; if (TH.btn) for (var _k in TH.btn) BTN_COL[_k] = TH.btn[_k];
 function Button(o) { o.s = 1; o.visible = o.visible !== false; o.enabled = o.enabled !== false; return o; }
 function hitBtn(b, p) { return b.visible && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h; }
+/* 图标和文字作为一组水平居中，中间留出明确间距（含文字描边），避免互相重叠 */
+function btnInnerLayout(b, ly) {
+  var depth = Math.round(b.h * 0.1); if (ly == null) ly = (b.h - depth) / 2 + 1;
+  if (b.icon && !b.label) return { ly: ly, iw: b.h * 0.55, ix: b.w / 2, tx: b.w / 2, size: 0, tw: 0, gap: 0, iconL: b.w / 2 - b.h * 0.275, iconR: b.w / 2 + b.h * 0.275, textL: 0, textR: 0 };
+  var size = b.size || Math.round(b.h * 0.4);
+  if (!b.icon) {
+    ctx.font = 'bold ' + size + 'px ' + FONT;
+    var only = ctx.measureText(b.label).width + Math.max(4, size / 5);
+    return { ly: ly, iw: 0, ix: 0, tx: b.w / 2, size: size, tw: only, gap: 0, iconL: 0, iconR: 0, textL: (b.w - only) / 2, textR: (b.w + only) / 2 };
+  }
+  var pad = Math.max(16, Math.round(b.h * 0.14)), gap = Math.max(12, Math.round(b.h * 0.14)), iw = b.h * 0.46, iconHalf = iw * 0.5 + 2;
+  var strokeW = Math.max(4, size / 5);
+  ctx.font = 'bold ' + size + 'px ' + FONT;
+  var tw = ctx.measureText(b.label).width + strokeW, maxW = b.w - pad * 2, content = iconHalf * 2 + gap + tw;
+  if (content > maxW && content > 0) {
+    var k = maxW / content;
+    size = Math.max(22, Math.floor(size * k)); iw = Math.max(22, iw * k); iconHalf = iw * 0.5 + 2;
+    strokeW = Math.max(4, size / 5); ctx.font = 'bold ' + size + 'px ' + FONT;
+    tw = ctx.measureText(b.label).width + strokeW; gap = Math.max(8, Math.floor(gap * Math.min(1, k)));
+    content = iconHalf * 2 + gap + tw;
+  }
+  var left = (b.w - content) / 2;
+  return { ly: ly, iw: iw, ix: left + iconHalf, tx: left + iconHalf * 2 + gap + tw / 2, size: size, tw: tw, gap: gap, iconL: left, iconR: left + iconHalf * 2, textL: left + iconHalf * 2 + gap, textR: left + content };
+}
+function btnLayoutInfo(b) {
+  if (!b || !b.visible || b.draw) return null;
+  var L = btnInnerLayout(b), both = !!(b.icon && b.label), edge = 8;
+  return { name: b.name, hasBoth: both, w: b.w, h: b.h, label: b.label || '', gap: both ? L.textL - L.iconR : null,
+    icon: both ? { l: L.iconL, r: L.iconR } : null, text: b.label ? { l: L.textL, r: L.textR } : null,
+    overflow: (both && (L.iconL < edge || L.textR > b.w - edge)) || (!both && b.label && (L.textL < edge || L.textR > b.w - edge)) };
+}
 function drawBtn(b, t) {
   if (!b.visible || b.draw) return;
   var c = BTN_COL[b.enabled ? (b.color || 'orange') : 'gray'], cx = b.x + b.w / 2, cy = b.y + b.h / 2, pulse = b.pulse && b.enabled ? 1 + Math.sin(t * 5) * 0.035 : 1, s = b.s * pulse;
@@ -325,9 +356,9 @@ function drawBtn(b, t) {
   ctx.fillStyle = g; rrect(0, 0, b.w, b.h - depth, r); ctx.fill();
   ctx.lineWidth = 6; ctx.strokeStyle = NAVY; rrect(0, 0, b.w, b.h, r); ctx.stroke();
   ctx.fillStyle = 'rgba(255,255,255,0.4)'; rrect(b.h * 0.22, 7, b.w - b.h * 0.44, (b.h - depth) * 0.28, (b.h - depth) * 0.14); ctx.fill();
-  var ly = (b.h - depth) / 2 + 1;
-  if (b.icon) { var iw = b.label ? b.h * 0.5 : b.h * 0.55; var ix = b.label ? b.h * 0.42 + iw / 2 : b.w / 2; b.icon(ix, ly, iw); }
-  if (b.label) T(b.label, b.icon ? b.w / 2 + b.h * 0.18 : b.w / 2, ly, b.size || Math.round(b.h * 0.4), b.color === 'white' ? NAVY : '#fff', 'center', b.color === 'white' ? '#fff' : NAVY);
+  var ly = (b.h - depth) / 2 + 1, L = btnInnerLayout(b, ly);
+  if (b.icon) b.icon(L.ix, ly, L.iw);
+  if (b.label) T(b.label, L.tx, ly, L.size, b.color === 'white' ? NAVY : '#fff', 'center', b.color === 'white' ? '#fff' : NAVY);
   if (b.badge != null) { var bx = b.w - 8, by = 6; ctx.fillStyle = '#ff3b5c'; ctx.beginPath(); ctx.arc(bx, by, 22, 0, 7); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke(); T('' + b.badge, bx, by + 1, 24, '#fff', 'center', false); }
   ctx.restore();
 }
@@ -358,7 +389,7 @@ var PRIVACY_TEXT = '《' + CFG.title + '》隐私政策\n更新日期：' + (CFG
 function drawAgeBadge(x, y, s) {
   ctx.save(); ctx.translate(x, y);
   ctx.fillStyle = '#2bb24c'; rrect(-s / 2, -s / 2, s, s * 1.12, 10); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke();
-  T('8+', 0, -s * 0.1, s * 0.46, '#fff', 'center', false, '900'); T('适龄提示', 0, s * 0.36, s * 0.17, '#fff', 'center', false);
+  T((CFG.ageLevel||8)+'+', 0, -s * 0.1, s * 0.46, '#fff', 'center', false, '900'); T('适龄提示', 0, s * 0.36, s * 0.17, '#fff', 'center', false);
   ctx.restore();
 }
 function drawHealthFooter(y, alpha) {
@@ -626,6 +657,7 @@ var __GF = {
   get state() { return E.scene; }, get modal() { return modal ? modal.name : null; }, get score() { return E.score; }, get best() { return E.best; },
   set timeScale(v) { E.timeScale = v; }, audio: function () { return PF.audioCtx(); }, settings: function () { return SET; },
   btn: function (n) { var bs = curButtons(); for (var i = 0; i < bs.length; i++) if (bs[i].name === n && bs[i].visible) return { x: bs[i].x + bs[i].w / 2, y: bs[i].y + bs[i].h / 2 }; return null; },
+  btnLayouts: function () { var bs = curButtons(), o = []; for (var i = 0; i < bs.length; i++) { var r = btnLayoutInfo(bs[i]); if (r) o.push(r); } return o; },
   toPage: function (x, y) { return { x: offX + x * scale, y: offY + y * scale }; },
   bot: function (mode) { return E.scene === 'play' && !modal && Game.bot ? Game.bot(mode || 'good') : null; },
   info: function () { return Game.info ? Game.info() : null; }, layout: function () { return { W: W, H: H, top: SAFE_TOP, bottom: SAFE_BOTTOM, scale: scale }; }
